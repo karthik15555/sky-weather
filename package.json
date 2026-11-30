@@ -2,7 +2,12 @@
   "name": "sky-weather",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
-    "build": "vite build"
+  "description": "Sky Weather Android App",
+  "dependencies": {
+    "@capacitor/core": "6.2.1",
+    "@capacitor/android": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
   }
 }
