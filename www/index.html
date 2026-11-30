@@ -1,12 +1,115 @@
-{
-  "name": "sky-weather",
-  "version": "1.0.0",
-  "private": true,
-  "dependencies": {
-    "@capacitor/core": "6.2.1",
-    "@capacitor/android": "6.2.1"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "6.2.1"
-  }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sky</title>
+<style>
+:root{--top:#4facfe;--bottom:#00f2fe;--ink:#fff;--glass:rgba(255,255,255,.18)}
+*{box-sizing:border-box;margin:0}
+html,body{min-height:100%}
+body{font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--ink);
+background:linear-gradient(160deg,var(--top),var(--bottom)) fixed;transition:background 1s;
+padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+main{max-width:460px;margin:0 auto}
+.search{display:flex;gap:8px}
+input{flex:1;border:0;border-radius:999px;padding:13px 18px;font-size:16px;background:var(--glass);color:var(--ink);outline-offset:2px}
+input::placeholder{color:rgba(255,255,255,.75)}
+button{border:0;border-radius:999px;padding:0 18px;font-size:15px;font-weight:700;background:#fff;color:#1d3557;cursor:pointer}
+.hero{text-align:center;padding:34px 0 18px}
+.icon{font-size:88px;line-height:1}
+.temp{font-size:96px;font-weight:200;line-height:1;margin-top:6px}
+.city{font-size:22px;font-weight:700;margin-top:8px}
+.desc{opacity:.9;margin-top:2px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.stat,.panel{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:20px}
+.stat{padding:12px 6px;text-align:center}
+.stat b{display:block;font-size:18px}
+.stat span{font-size:12px;opacity:.85}
+.panel{padding:14px;margin-top:12px}
+h2{font-size:15px;margin-bottom:10px}
+.hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.h{flex:0 0 58px;text-align:center;font-size:13px}
+.h i{display:block;font-style:normal;font-size:24px;margin:4px 0}
+.day{display:grid;grid-template-columns:70px 34px 1fr auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.2)}
+.day:first-of-type{border-top:0}
+.bar{height:6px;border-radius:9px;background:rgba(255,255,255,.25);position:relative}
+.bar em{position:absolute;top:0;bottom:0;border-radius:9px;background:linear-gradient(90deg,#ffe259,#ff6a00)}
+.rain{font-size:12px;opacity:.85}
+.msg{text-align:center;padding:40px 10px;opacity:.9}
+@media(prefers-reduced-motion:reduce){body{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <form class="search" id="f"><input id="q" placeholder="Search a city" aria-label="City"><button>Search</button></form>
+  <div id="app"><p class="msg">Loading weather…</p></div>
+</main>
+<script>
+// ---- Edit these to customise ----
+const DEFAULT_CITY={name:"Coimbatore",lat:11.0168,lon:76.9558};
+const UNIT="celsius"; // "celsius" or "fahrenheit"
+// ---------------------------------
+const WMO={0:["Clear sky","☀️","🌙"],1:["Mostly clear","🌤️","🌙"],2:["Partly cloudy","⛅","☁️"],3:["Overcast","☁️","☁️"],
+45:["Fog","🌫️","🌫️"],48:["Fog","🌫️","🌫️"],51:["Light drizzle","🌦️","🌧️"],53:["Drizzle","🌦️","🌧️"],55:["Heavy drizzle","🌧️","🌧️"],
+61:["Light rain","🌦️","🌧️"],63:["Rain","🌧️","🌧️"],65:["Heavy rain","🌧️","🌧️"],71:["Light snow","🌨️","🌨️"],73:["Snow","❄️","❄️"],75:["Heavy snow","❄️","❄️"],
+80:["Showers","🌦️","🌧️"],81:["Showers","🌧️","🌧️"],82:["Violent showers","⛈️","⛈️"],95:["Thunderstorm","⛈️","⛈️"],96:["Thunderstorm, hail","⛈️","⛈️"],99:["Thunderstorm, hail","⛈️","⛈️"]};
+const info=(c,day)=>{const w=WMO[c]||["—","🌡️","🌡️"];return{t:w[0],i:day?w[1]:w[2]}};
+function theme(c,day){
+  let a,b;
+  if(!day){a="#1b1b4b";b="#5b3a8e"}
+  else if(c===0||c===1){a="#ff9a3c";b="#ff4e8a"}
+  else if(c<=3){a="#4facfe";b="#7f7fd5"}
+  else if(c>=95){a="#434343";b="#6a3093"}
+  else if(c>=51&&c<=82){a="#3a6073";b="#16222a"}
+  else if(c>=71&&c<=77){a="#8ec5fc";b="#e0c3fc"}
+  else{a="#757f9a";b="#d7dde8"}
+  const s=document.documentElement.style;s.setProperty("--top",a);s.setProperty("--bottom",b);
 }
+const $=id=>document.getElementById(id);
+const deg=n=>Math.round(n)+"°";
+async function load(place){
+  $("app").innerHTML='<p class="msg">Loading weather…</p>';
+  try{
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}`+
+    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day`+
+    `&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`+
+    `&temperature_unit=${UNIT}&timezone=auto&forecast_days=7`;
+    const d=await (await fetch(u)).json();
+    const c=d.current,day=!!c.is_day,w=info(c.weather_code,day);
+    theme(c.weather_code,day);
+    const now=c.time.slice(0,13);let start=d.hourly.time.findIndex(t=>t.slice(0,13)===now);if(start<0)start=0;
+    const hours=d.hourly.time.slice(start,start+24).map((t,i)=>{const k=start+i,x=info(d.hourly.weather_code[k],d.hourly.is_day[k]);
+      return `<div class="h">${i?t.slice(11,13)+":00":"Now"}<i>${x.i}</i>${deg(d.hourly.temperature_2m[k])}</div>`}).join("");
+    const lo=Math.min(...d.daily.temperature_2m_min),hi=Math.max(...d.daily.temperature_2m_max);
+    const days=d.daily.time.map((t,i)=>{
+      const mn=d.daily.temperature_2m_min[i],mx=d.daily.temperature_2m_max[i],x=info(d.daily.weather_code[i],true);
+      const name=i?new Date(t+"T00:00").toLocaleDateString(undefined,{weekday:"short"}):"Today";
+      const l=(mn-lo)/(hi-lo)*100,r=(mx-lo)/(hi-lo)*100;
+      return `<div class="day"><span>${name}</span><span>${x.i}</span><div class="bar"><em style="left:${l}%;right:${100-r}%"></em></div><span>${deg(mn)} / ${deg(mx)} <span class="rain">💧${d.daily.precipitation_probability_max[i]??0}%</span></span></div>`}).join("");
+    $("app").innerHTML=`
+      <section class="hero"><div class="icon">${w.i}</div><div class="temp">${deg(c.temperature_2m)}</div>
+      <div class="city">${place.name}</div><div class="desc">${w.t}</div></section>
+      <section class="stats">
+        <div class="stat"><b>${deg(c.apparent_temperature)}</b><span>Feels like</span></div>
+        <div class="stat"><b>${c.relative_humidity_2m}%</b><span>Humidity</span></div>
+        <div class="stat"><b>${Math.round(c.wind_speed_10m)} km/h</b><span>Wind</span></div>
+      </section>
+      <section class="panel"><h2>Next 24 hours</h2><div class="hours">${hours}</div></section>
+      <section class="panel"><h2>7-day forecast</h2>${days}</section>`;
+    try{localStorage.setItem("place",JSON.stringify(place))}catch(e){}
+  }catch(e){$("app").innerHTML='<p class="msg">Could not load weather. Check your internet connection and try again.</p>'}
+}
+$("f").addEventListener("submit",async e=>{
+  e.preventDefault();const q=$("q").value.trim();if(!q)return;
+  try{
+    const r=await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`)).json();
+    if(!r.results)return $("app").innerHTML='<p class="msg">City not found. Try another spelling.</p>';
+    const p=r.results[0];load({name:p.name+(p.country?", "+p.country:""),lat:p.latitude,lon:p.longitude});
+  }catch(e){$("app").innerHTML='<p class="msg">Search failed. Check your internet connection.</p>'}
+});
+let saved=null;try{saved=JSON.parse(localStorage.getItem("place"))}catch(e){}
+load(saved||DEFAULT_CITY);
+</script>
+</body>
+</html>
