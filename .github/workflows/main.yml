@@ -15,7 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: npm install
+      - run: npm install @capacitor/core @capacitor/cli @capacitor/android
       - run: npx cap add android
       - name: Add location permissions
         run: |
